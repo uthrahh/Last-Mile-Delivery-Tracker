@@ -96,7 +96,37 @@ code inspection:
 - Duplicate email registration → `409 CONFLICT`.
 - Quote request for an unmapped pincode → `404 NOT_FOUND` with a clear message.
 
-## Bugs found via manual testing (and fixed)
+## Frontend integration trace
+
+With the frontend now implemented, every page → `apiClient` call → Express
+route → service → schema mapping was traced end-to-end (not executed live,
+for the same no-network/no-Docker reason noted below), covering:
+
+1. **Customer creates an order → price calculated → admin sees it → agent
+   assigned → agent updates status → customer tracks it.** `CreateDeliveryPage`
+   calls `pricingApi.quote` then `ordersApi.create`; the admin orders list/detail
+   pages and the agent's `PATCH status` flow all read/write the same order
+   rows the customer's tracking page polls — one shared timeline, no drift.
+2. **Agent fails a delivery → customer reschedules → order gets reassigned.**
+   `FailureReportDialog` → `updateStatus({status: "FAILED"})` clears
+   `currentAgentId`; the customer's reschedule form (shown only when
+   `status === "FAILED"`) drives `reschedule.service.requestReschedule`,
+   which flips the order back to `CREATED` and immediately retries
+   auto-assignment.
+3. **Admin changes a rate card → new orders use the new rate → old orders
+   keep their historical price**, via the `rateCardSnapshot` stored on
+   `order_pricings` at creation time.
+
+**Bug found:** `GET /api/v1/auth/me` returned `req.user` — populated only
+from the JWT payload (`id`, `role`, `email`) — but the frontend's `AuthUser`
+type requires `name` (`UserMenu.tsx` renders initials from it on every
+authenticated page). Login/register worked because those responses come
+straight from the DB, but any page reload (which re-bootstraps the session
+via `authApi.me()`) broke the header. Fixed by having `meHandler` load the
+full user row via `authService.getUserById()` instead of echoing the token
+payload.
+
+## Bugs found via manual backend testing (and fixed)
 
 1. **Auto-assignment tracking events hardcoded `actorRole: "ADMIN"`** even
    when a customer's own order-creation flow triggered the assignment. Fixed

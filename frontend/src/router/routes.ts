@@ -32,6 +32,16 @@ export const customerOrderPaths = {
   tracking: (id: string) => `/customer/tracking/${id}`,
 };
 
+/** Agent delivery detail is dynamic (`:id`) — same reasoning as customerOrderPaths. */
+export const agentOrderPaths = {
+  detail: (id: string) => `/agent/deliveries/${id}`,
+};
+
+/** Admin order detail is dynamic (`:id`) — same reasoning as customerOrderPaths. */
+export const adminOrderPaths = {
+  detail: (id: string) => `/admin/orders/${id}`,
+};
+
 /** Where an authenticated user of each role lands by default. */
 export const roleHome: Record<Role, string> = {
   CUSTOMER: paths.customerHome,

@@ -12,9 +12,16 @@ import { StyleGuidePage } from "./pages/dev/StyleGuidePage";
 import { CustomerDashboardPage } from "./pages/customer/CustomerDashboardPage";
 import { CustomerOrdersRoute } from "./pages/customer/CustomerOrdersRoute";
 import { CustomerTrackingRoute } from "./pages/customer/CustomerTrackingRoute";
+import { AgentDashboardPage } from "./pages/agent/AgentDashboardPage";
+import { AgentDeliveriesRoute } from "./pages/agent/AgentDeliveriesRoute";
+import { AgentAvailabilityPage } from "./pages/agent/AgentAvailabilityPage";
 import { Navigate, RouteDef, RouterProvider, Routes, useLocation } from "./router/Router";
-import { Role } from "./lib/apiClient";
-import { paths, roleHome, roleNav } from "./router/routes";
+import { paths, roleHome } from "./router/routes";
+import { AdminDashboardPage } from "./pages/admin/AdminDashboardPage";
+import { AdminOrdersRoute } from "./pages/admin/AdminOrdersRoute";
+import { AdminAgentsPage } from "./pages/admin/AdminAgentsPage";
+import { AdminZonesRatesPage } from "./pages/admin/AdminZonesRatesPage";
+import { AdminStaffPage } from "./pages/admin/AdminStaffPage";
 
 function AuthenticatedRoute({ children }: { children: ReactNode }) {
   return (
@@ -22,20 +29,6 @@ function AuthenticatedRoute({ children }: { children: ReactNode }) {
       <AuthenticatedLayout>{children}</AuthenticatedLayout>
     </RequireAuth>
   );
-}
-
-/** Builds one PlaceholderPage route per nav entry for a role, guarded to that role. */
-function roleRoutes(role: Role): RouteDef[] {
-  return roleNav[role].map((entry) => ({
-    path: entry.path,
-    element: (
-      <AuthenticatedRoute>
-        <RequireRole allow={[role]}>
-          <PlaceholderPage title={entry.label} />
-        </RequireRole>
-      </AuthenticatedRoute>
-    ),
-  }));
 }
 
 function guardedCustomer(element: JSX.Element): JSX.Element {
@@ -58,6 +51,50 @@ function customerRoutes(): RouteDef[] {
     { path: `${paths.customerOrders}/*`, element: guardedCustomer(<CustomerOrdersRoute />) },
     { path: `${paths.customerTracking}/*`, element: guardedCustomer(<CustomerTrackingRoute />) },
     { path: paths.customerAccount, element: guardedCustomer(<PlaceholderPage title="Account" />) },
+  ];
+}
+
+function guardedAgent(element: JSX.Element): JSX.Element {
+  return (
+    <AuthenticatedRoute>
+      <RequireRole allow={["AGENT"]}>{element}</RequireRole>
+    </AuthenticatedRoute>
+  );
+}
+
+/**
+ * Real agent screens. Deliveries is a single wildcard route for the same
+ * reason as customer orders — the resolver parses list vs `:id` itself.
+ */
+function agentRoutes(): RouteDef[] {
+  return [
+    { path: paths.agentHome, element: guardedAgent(<AgentDashboardPage />) },
+    { path: `${paths.agentDeliveries}/*`, element: guardedAgent(<AgentDeliveriesRoute />) },
+    { path: paths.agentAvailability, element: guardedAgent(<AgentAvailabilityPage />) },
+    { path: paths.agentAccount, element: guardedAgent(<PlaceholderPage title="Account" />) },
+  ];
+}
+
+function guardedAdmin(element: JSX.Element): JSX.Element {
+  return (
+    <AuthenticatedRoute>
+      <RequireRole allow={["ADMIN"]}>{element}</RequireRole>
+    </AuthenticatedRoute>
+  );
+}
+
+/**
+ * Real admin screens. Orders is a wildcard route for the same reason as
+ * customer orders / agent deliveries — the resolver parses list vs `:id`.
+ */
+function adminRoutes(): RouteDef[] {
+  return [
+    { path: paths.adminHome, element: guardedAdmin(<AdminDashboardPage />) },
+    { path: `${paths.adminOrders}/*`, element: guardedAdmin(<AdminOrdersRoute />) },
+    { path: paths.adminAgents, element: guardedAdmin(<AdminAgentsPage />) },
+    { path: paths.adminZonesRates, element: guardedAdmin(<AdminZonesRatesPage />) },
+    { path: paths.adminStaff, element: guardedAdmin(<AdminStaffPage />) },
+    { path: paths.adminAccount, element: guardedAdmin(<PlaceholderPage title="Account" />) },
   ];
 }
 
@@ -88,8 +125,8 @@ function AppRoutes() {
     // Dev-only reference for the design system; not linked from any nav.
     { path: "/dev/styleguide", element: <StyleGuidePage /> },
     ...customerRoutes(),
-    ...roleRoutes("AGENT"),
-    ...roleRoutes("ADMIN"),
+    ...agentRoutes(),
+    ...adminRoutes(),
   ];
 
   return <Routes routes={routes} notFound={<NotFoundPage />} />;

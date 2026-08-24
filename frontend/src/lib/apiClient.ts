@@ -289,6 +289,9 @@ export interface ListOrdersParams {
   status?: OrderStatus;
   orderType?: OrderType;
   paymentType?: PaymentType;
+  zoneId?: string;
+  agentId?: string;
+  customerId?: string;
   page?: number;
   pageSize?: number;
   sortBy?: "createdAt" | "updatedAt";
@@ -336,6 +339,201 @@ export const ordersApi = {
       body: input,
     }),
   listReschedules: (id: string) => apiRequest<unknown[]>(`/orders/${id}/reschedules`),
+  updateStatus: (id: string, input: UpdateOrderStatusInput) =>
+    apiRequest<UpdateOrderStatusResponse>(`/orders/${id}/status`, { method: "PATCH", body: input }),
+  overrideStatus: (id: string, input: { status: OrderStatus; reason: string }) =>
+    apiRequest<{ orderId: string; status: OrderStatus }>(`/orders/${id}/override-status`, {
+      method: "POST",
+      body: input,
+    }),
+};
+
+export interface AgentProfile {
+  id: string;
+  userId: string;
+  isAvailable: boolean;
+  currentLat: number | null;
+  currentLng: number | null;
+  lastLocationAt: string | null;
+  homeZoneId: string | null;
+  maxActiveOrders: number;
+  createdAt: string;
+  updatedAt: string;
+  homeZone?: ZoneRef | null;
+}
+
+export interface UpdateOrderStatusInput {
+  status: Exclude<OrderStatus, "CREATED" | "CANCELLED">;
+  failureReason?: string;
+  lat?: number;
+  lng?: number;
+}
+
+export interface UpdateOrderStatusResponse {
+  orderId: string;
+  status: OrderStatus;
+  deliveryAttemptId: string | null;
+}
+
+export const agentsApi = {
+  me: () => apiRequest<AgentProfile>("/agents/me"),
+  myOrders: () => apiRequest<{ data: OrderRecord[] }>("/agents/me/orders"),
+  updateAvailability: (isAvailable: boolean) =>
+    apiRequest<AgentProfile>("/agents/me/availability", { method: "PATCH", body: { isAvailable } }),
+  updateLocation: (lat: number, lng: number) =>
+    apiRequest<AgentProfile>("/agents/me/location", { method: "PATCH", body: { lat, lng } }),
+};
+
+// --- Admin: zones, areas, rate cards, COD rules, users, agents -------------
+
+export interface ZoneRecord {
+  id: string;
+  name: string;
+  code: string;
+  isActive: boolean;
+  createdAt: string;
+  areas?: AreaRef[];
+}
+
+export interface AreaRecord {
+  id: string;
+  name: string;
+  pincode: string;
+  zoneId: string;
+  centroidLat: number | null;
+  centroidLng: number | null;
+  createdAt: string;
+  zone: ZoneRef;
+}
+
+export interface RateCardRecord {
+  id: string;
+  name: string;
+  orderType: OrderType;
+  zoneRelation: ZoneRelation;
+  baseWeightKg: number;
+  baseCharge: number;
+  additionalWeightStepKg: number;
+  additionalCharge: number;
+  isActive: boolean;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  createdAt: string;
+}
+
+export type CodSurchargeType = "FLAT" | "PERCENTAGE";
+
+export interface CodRuleRecord {
+  id: string;
+  name: string;
+  surchargeType: CodSurchargeType;
+  value: number;
+  minCharge: number;
+  maxCharge: number | null;
+  isActive: boolean;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserRecord {
+  id: string;
+  email: string;
+  role: Role;
+  name: string;
+  phone: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AgentWithWorkload {
+  id: string;
+  userId: string;
+  isAvailable: boolean;
+  currentLat: number | null;
+  currentLng: number | null;
+  lastLocationAt: string | null;
+  homeZoneId: string | null;
+  maxActiveOrders: number;
+  createdAt: string;
+  updatedAt: string;
+  user: AdminUserRecord;
+  homeZone: ZoneRef | null;
+}
+
+export interface AssignmentResult {
+  assignmentId: string;
+  agentId: string;
+  distanceKm: number | null;
+  reason: string;
+}
+
+export const adminApi = {
+  // Zones
+  listZones: () => apiRequest<{ data: ZoneRecord[] }>("/admin/zones"),
+  createZone: (input: { name: string; code: string }) =>
+    apiRequest<ZoneRecord>("/admin/zones", { method: "POST", body: input }),
+
+  // Areas
+  listAreas: () => apiRequest<{ data: AreaRecord[] }>("/admin/areas"),
+  createArea: (input: {
+    name: string;
+    pincode: string;
+    zoneId: string;
+    centroidLat?: number;
+    centroidLng?: number;
+  }) => apiRequest<AreaRecord>("/admin/areas", { method: "POST", body: input }),
+
+  // Rate cards
+  listRateCards: () => apiRequest<{ data: RateCardRecord[] }>("/admin/rate-cards"),
+  createRateCard: (input: {
+    name: string;
+    orderType: OrderType;
+    zoneRelation: ZoneRelation;
+    baseWeightKg: number;
+    baseCharge: number;
+    additionalWeightStepKg: number;
+    additionalCharge: number;
+    effectiveFrom?: string;
+    effectiveTo?: string;
+  }) => apiRequest<RateCardRecord>("/admin/rate-cards", { method: "POST", body: input }),
+
+  // COD rules
+  listCodRules: () => apiRequest<{ data: CodRuleRecord[] }>("/admin/cod-rules"),
+  createCodRule: (input: {
+    name: string;
+    surchargeType: CodSurchargeType;
+    value: number;
+    minCharge?: number;
+    maxCharge?: number;
+  }) => apiRequest<CodRuleRecord>("/admin/cod-rules", { method: "POST", body: input }),
+
+  // Users / staff
+  listUsers: (role?: Role) =>
+    apiRequest<{ data: AdminUserRecord[] }>(`/admin/users${toQueryString({ role })}`),
+  createStaffUser: (input: {
+    name: string;
+    email: string;
+    password: string;
+    role: Extract<Role, "AGENT" | "ADMIN">;
+    phone?: string;
+    homeZoneId?: string;
+  }) => apiRequest<AdminUserRecord>("/admin/users", { method: "POST", body: input }),
+  setUserActive: (id: string, isActive: boolean) =>
+    apiRequest<AdminUserRecord>(`/admin/users/${id}/active`, { method: "PATCH", body: { isActive } }),
+
+  // Agent monitoring
+  listAgents: () => apiRequest<{ data: AgentWithWorkload[] }>("/admin/agents"),
+
+  // Assignment control
+  autoAssign: (orderId: string) =>
+    apiRequest<AssignmentResult>(`/admin/orders/${orderId}/assign`, { method: "POST" }),
+  manualAssign: (orderId: string, agentId: string) =>
+    apiRequest<AssignmentResult>(`/admin/orders/${orderId}/assign-manual`, {
+      method: "POST",
+      body: { agentId },
+    }),
 };
 
 export const authApi = {

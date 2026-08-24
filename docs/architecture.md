@@ -169,24 +169,34 @@ See `docs/pricing-engine.md` for the full math and worked examples.
   placeholder values, and `config/env.ts` fails fast at boot if a real
   secret hasn't been provided.
 
-## Frontend architecture for the next phase
+## Frontend architecture
 
-Not implemented in this phase, but the API is designed to make it
-straightforward:
+`frontend/` is a React + TypeScript + Vite single-page app, matching the
+same "no unnecessary dependencies" philosophy as the backend — the only
+runtime dependencies are `react` and `react-dom`; there is no router or
+data-fetching library pulled in beyond what's hand-rolled for this app's
+size.
 
-- **Framework**: React + TypeScript + Vite, matching the same "no
-  unnecessary dependencies" philosophy as the backend.
-- **Data layer**: TanStack Query against the versioned REST API
-  (`/api/v1/...`) documented in `docs/api.md` — every list endpoint already
-  supports pagination/filtering/sorting so the frontend never has to
-  over-fetch.
-- **Design direction**: restrained, information-dense, high-contrast
-  typography-led UI — explicitly *not* a generic "AI SaaS dashboard" (no
-  gradients, no glassmorphism, no decorative stat cards). Three
-  role-specific shells (customer tracking view, agent field view, admin
-  operations console) sharing one design system, not one dashboard with
-  role-based hiding.
-- **Real-time-ish updates**: the tracking timeline and agent order list are
-  natural polling candidates (short-interval TanStack Query refetch) before
-  reaching for WebSockets — the data doesn't change fast enough to justify
-  the added infrastructure yet.
+- **Data layer**: `src/lib/apiClient.ts` is a single typed client wrapping
+  `fetch` against the versioned REST API (`/api/v1/...`) documented in
+  `docs/api.md`, including access-token storage and silent refresh on 401.
+- **Routing**: a small custom router (`src/router/`) rather than
+  react-router — three role-scoped route trees (`roleNav` / `paths` in
+  `router/routes.ts`), each behind `RequireAuth` + `RequireRole` guards
+  (`src/guards/`) that mirror the backend's `authenticate` /
+  `requireRole` middleware.
+- **Shells, not one dashboard**: `CUSTOMER`, `AGENT`, and `ADMIN` each get
+  their own page tree under `src/pages/` and their own sidebar nav — not a
+  single dashboard with role-based hiding. All three share one design
+  system (`src/components/ui/`, `src/styles/tokens.css`) and one
+  authenticated shell layout (`src/layout/AuthenticatedLayout.tsx`).
+- **State**: React context (`AuthContext`) for the session; page-level
+  `useState`/`useEffect` data fetching — no global client-state library, in
+  keeping with the app's size.
+- **Updates**: the tracking timeline and agent delivery list poll on an
+  interval rather than using WebSockets — the data doesn't change fast
+  enough to justify that infrastructure yet.
+
+See `docs/setup.md` for how to run and build the frontend, and
+`docs/testing.md`'s "Frontend integration trace" section for how the three
+role workflows were verified end-to-end.

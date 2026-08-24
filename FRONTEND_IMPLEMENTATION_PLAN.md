@@ -160,3 +160,78 @@ for real `tsc` type-checking and to click through the flows (login →
 role-specific shell → sidebar/breadcrumb navigation → mobile drawer →
 logout → login again; try a cross-role URL to confirm `/forbidden`
 fires) before building the actual dashboard screens.
+
+## Agent Shell — Build Note (this phase)
+Implemented the full delivery-agent experience: real screens replacing
+the AGENT placeholder routes from the app-shell phase, wired to the live
+`/agents/*` and `/orders/*` endpoints — no simulated location,
+assignment, or status data anywhere.
+
+- **API bindings** (`lib/apiClient.ts`): added `AgentProfile`, the
+  `agentsApi` group (`me`, `myOrders`, `updateAvailability`,
+  `updateLocation`) and `ordersApi.updateStatus` (`PATCH
+  /orders/:id/status`), matching `docs/api.md` and
+  `tracking/statusMachine.ts` exactly (only `PICKED_UP → IN_TRANSIT →
+  OUT_FOR_DELIVERY → DELIVERED`/`FAILED` are ever agent-settable).
+- **Routing**: added `agentOrderPaths.detail(id)` to `routes.ts` and
+  replaced `roleRoutes("AGENT")` in `App.tsx` with real routes:
+  dashboard at `/agent`, a wildcard `/agent/deliveries/*` resolved by
+  `AgentDeliveriesRoute` (list vs `:id`, same pattern as
+  `CustomerOrdersRoute`), and `/agent/availability`. `/agent/account`
+  stays a placeholder — out of scope.
+- **Screens** (`pages/agent/`):
+  - `AgentDashboardPage` — availability toggle, active/delivered/COD
+    stat strip, and an "up next" preview (top 3 active deliveries,
+    closest-to-completion first) with inline status-advance actions.
+  - `AgentDeliveriesListPage` — every assigned delivery, tabbed
+    Active/Delivered/All, polling every 20s.
+  - `AgentDeliveryDetailPage` — route, package, and COD info; a
+    newest-first tracking history; a sticky bottom action bar (mobile)
+    with the single legal next-status action and a "Report failed
+    delivery" action.
+  - `AgentAvailabilityPage` — online/offline toggle plus a real
+    `navigator.geolocation` fix pushed to `PATCH /agents/me/location`
+    (never a fabricated coordinate — a denied/unsupported fix simply
+    disables the button rather than faking a position).
+  - `AgentDeliveryCard`, `FailureReportDialog`, `AvailabilityToggle`,
+    `geolocation.ts`, `agent.utils.ts` (status-transition helpers
+    mirroring the backend state machine, kept client-side only as a UX
+    optimization — the server re-validates every transition) were
+    already scaffolded from an earlier pass and are reused as-is, with
+    two small type-safety fixes (`getNextStatus` now returns the exact
+    agent-settable status union so it type-checks against
+    `ordersApi.updateStatus` without a cast) and one UX fix (a failed
+    status-advance in the list card now actually surfaces its error
+    instead of failing silently).
+  - Documented, load-bearing edge case: the backend clears
+    `order.currentAgentId` the instant a delivery is marked `FAILED`
+    (see `orders.service.ts`), so `GET /orders/:id` would 403 an agent
+    who just failed that order. `AgentDeliveryDetailPage` navigates back
+    to the list on a successful failure report instead of refetching a
+    page it no longer has access to; the list simply stops showing the
+    order on its next poll.
+- **Not touched**: no customer or admin file was modified. The only
+  shared files edited were `apiClient.ts` (additive exports only),
+  `routes.ts` (additive `agentOrderPaths` export), and the AGENT branch
+  of `App.tsx`'s route table.
+
+**Validation performed**: same constraint as the app-shell phase — no
+registry access, so `vite build`/`npm run dev` weren't runnable here.
+Ran two independent checks instead: (1) esbuild bundled `src/main.tsx`
+end-to-end (whole module graph, all roles) with zero resolution or
+syntax errors; (2) real `tsc --noEmit` against the project's strict
+`tsconfig.json`, using the sandbox's globally-installed `typescript`.
+The only remaining `tsc` errors are `@types/react` not being installed
+(no registry access) and a handful of pre-existing `key`-prop
+false-positives already present in files from the earlier app-shell
+phase (`SidebarNav.tsx`, `Loading.tsx`, `StyleGuidePage.tsx`) — both
+categories predate this phase and disappear the moment `npm install`
+can actually fetch `@types/react`. Two genuine type errors introduced
+by this phase's new code were caught by this check and fixed (see
+above). Run `npm install && npm run dev` in a networked environment for
+full `tsc` type-checking and to click through the flows: log in as an
+agent (see `docs/setup.md` for seeded credentials) → toggle availability
+→ open an assigned delivery → advance it through
+`PICKED_UP → IN_TRANSIT → OUT_FOR_DELIVERY → DELIVERED` → on a separate
+order, report a failed delivery and confirm it drops off the list →
+update location from `/agent/availability`.

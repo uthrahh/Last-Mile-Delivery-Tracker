@@ -59,6 +59,10 @@ export async function login(input: LoginInput) {
   return buildAuthResponse(user.id, user.role, user.email, user.name);
 }
 
+export async function getUserById(id: string) {
+  return db.query.users.findFirst({ where: eq(users.id, id) });
+}
+
 export async function refresh(refreshToken: string) {
   let decoded: { sub: string };
   try {

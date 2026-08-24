@@ -1,148 +1,220 @@
 # Last-Mile Delivery Management Platform
 
-A production-oriented backend for a last-mile logistics operation: customers
-book deliveries, an automatic (and swappable) assignment engine hands each
-order to the nearest suitable agent, agents update status from the field,
-failed deliveries are rescheduled without losing history, and admins
-configure the pricing and geography rules that drive all of it.
+A full-stack last-mile logistics platform: customers book deliveries, an
+automatic (and swappable) assignment engine hands each order to the
+nearest suitable agent, agents update status from the field, failed
+deliveries are rescheduled without losing history, and admins configure
+the pricing and geography rules that drive all of it. Three role-scoped
+apps — customer, agent, admin — share one backend API.
 
-This is the backend/API phase of the project. The frontend architecture is
-documented in [`docs/architecture.md`](docs/architecture.md#frontend-architecture-for-the-next-phase)
-but not yet implemented.
+## Features
 
-## Why this stack
+- **Customer**: register/login, get an instant price quote, book a
+  delivery, track it on a live status timeline, cancel or reschedule a
+  failed delivery.
+- **Agent**: see assigned deliveries, toggle availability, update location,
+  advance a delivery through its status lifecycle, report a failed
+  delivery with a reason.
+- **Admin**: manage zones/areas/rate cards/COD rules, provision agent and
+  admin staff accounts, monitor agent workload, manually (re)assign or
+  override any order's status, full visibility into every order.
+- Automatic nearest-agent assignment with a pluggable scoring strategy.
+- Append-only tracking history — every status change, assignment, and
+  reschedule is recorded, never overwritten.
+- Rate-card versioning: changing prices never rewrites the price already
+  charged on a past order.
 
-| Concern | Choice | Why |
+## Tech stack
+
+| Layer | Choice | Why |
 |---|---|---|
-| Runtime | Node.js 22 + TypeScript | Type safety across the whole codebase; huge ecosystem; trivial to deploy on Render/Railway. |
-| Framework | Express 4 | Minimal, well understood, doesn't fight you. Routes/controllers/services are separated by convention, not framework magic. |
-| Database | PostgreSQL 16 | Real relational integrity (FKs, constraints, enums, JSONB for audit snapshots) — this domain has too many real relationships for a document store. |
-| ORM | Drizzle ORM | Type-safe, SQL-shaped queries with zero runtime magic and no native binary engine to download at build time (unlike some alternatives) — makes CI/deploys simpler and faster. Schema is plain TypeScript, migrations are plain SQL you can read. |
-| Auth | JWT (access + refresh) + bcrypt | Stateless, horizontally scalable, industry standard. |
-| Validation | Zod | Schema validation with inferred TypeScript types — one source of truth for shape + types. |
+| Backend runtime | Node.js 22 + TypeScript | Type safety end-to-end; huge ecosystem; easy to deploy anywhere. |
+| Backend framework | Express 4 | Minimal, well understood; routes/controllers/services separated by convention. |
+| Database | PostgreSQL 16 | Real relational integrity (FKs, constraints, enums, JSONB for audit snapshots). |
+| ORM | Drizzle ORM | Type-safe, SQL-shaped queries, zero runtime magic; schema and migrations are plain, readable code. |
+| Backend auth | JWT (access + refresh) + bcrypt | Stateless, horizontally scalable, industry standard. |
+| Validation | Zod | Schema validation with inferred TypeScript types. |
+| Frontend | React 18 + TypeScript + Vite | Fast dev loop, no unnecessary dependencies (only `react`/`react-dom` at runtime — no router or fetch library pulled in beyond a small hand-rolled client). |
 
-Everything here is free/open-source and runs entirely on your machine with
-no external accounts required (notifications default to a console logger —
-see [Notifications](#notifications)).
+Everything here is free/open-source and runs entirely on your own machine
+with no external accounts required (notifications default to a console
+logger — see [Notifications](#notifications)).
+
+## Architecture
+
+Backend: layered modules under `src/modules/` — `*.schemas.ts` (Zod
+validation) → `*.routes.ts` (auth/role/validation middleware) →
+`*.controller.ts` (thin HTTP glue) → `*.service.ts` (business logic, DB
+access). Pricing and assignment additionally split out a pure,
+zero-dependency `*.engine.ts` so the core algorithms are unit-testable and
+swappable without touching a database.
+
+Frontend: a Vite SPA with a small custom router, three role-scoped route
+trees behind auth/role guards, and one shared design system across the
+customer/agent/admin shells.
+
+Full request-lifecycle walkthroughs, the append-only tracking design, the
+assignment scoring formula, and the security model are in
+[`docs/architecture.md`](docs/architecture.md). A shorter, submission-level
+overview is in [`docs/system-design.md`](docs/system-design.md).
+
+## User roles
+
+| Role | Can do |
+|---|---|
+| `CUSTOMER` | Self-registers. Books/tracks/cancels/reschedules their own orders only. |
+| `AGENT` | Provisioned by an admin. Manages their own availability/location and the delivery status of orders currently assigned to them. |
+| `ADMIN` | Provisioned by an existing admin (the first admin is seeded — see below). Configures zones/rate cards/COD rules, provisions staff, and has full visibility/override across all orders. |
+
+Every non-public route is gated by `authenticate` + `requireRole(...)`
+middleware; a customer can never see another customer's order, and an
+agent can never see an order not currently assigned to them (admins are
+the intentional exception, as the supervisory role).
+
+## Pricing logic
+
+1. **Volumetric weight** = (L × B × H in cm) ÷ 5000.
+2. **Chargeable weight** = max(actual weight, volumetric weight).
+3. **Zone relation** (intra-zone vs inter-zone) is resolved from the
+   pickup/drop pincodes.
+4. The **active rate card** for that (order type, zone relation) pair
+   supplies a base charge plus a slab-based per-kg charge for weight above
+   the base threshold.
+5. **COD orders** get a surcharge (flat or percentage, per the active COD
+   rule), clamped between a configured minimum and maximum.
+
+Nothing is hardcoded — every number comes from an admin-configured
+`rate_cards`/`cod_rules` row, and the exact same `quoteOrder()` function
+backs both the pre-booking price preview and the actual charge, so the two
+can never drift apart. Full worked examples:
+[`docs/pricing-engine.md`](docs/pricing-engine.md).
+
+## Auto-assignment logic
+
+On order creation (or reschedule), each available, under-capacity agent is
+scored:
+
+```
+score = (distanceKm × DISTANCE_WEIGHT)
+      + (zoneMismatch ? OUT_OF_ZONE_PENALTY : 0)
+      + (workloadRatio × WORKLOAD_WEIGHT)
+```
+
+Distance is haversine great-circle distance from the agent's last reported
+GPS fix to the pickup area; agents at or above their `maxActiveOrders` are
+excluded outright, not merely penalized; workload is always computed live
+from active assignments, never a cached counter. The lowest-scoring
+eligible agent wins. The strategy is implemented behind an
+`AssignmentStrategy` interface, so a smarter implementation (e.g. real
+routing-API distance) can be swapped in without touching the service layer
+that calls it. Admins can also assign manually; both paths write through
+the same assignment bookkeeping for a uniform audit trail.
+
+## Failed delivery flow
+
+1. The assigned agent marks a delivery `FAILED` with a reason. The order's
+   current agent is cleared and the delivery attempt is closed out
+   (marked `FAILED`, never deleted).
+2. The customer requests a reschedule with a future date, referencing that
+   specific failed attempt.
+3. The order transitions `FAILED → CREATED` and immediately goes through
+   auto-assignment again as a new attempt (`attemptNumber` incremented).
+4. Every prior attempt, assignment, and tracking event remains queryable —
+   nothing from a failed attempt is ever overwritten or deleted.
 
 ## Quick start
 
-### 1. Prerequisites
-- Node.js 20+
-- Docker (for Postgres) — or a local Postgres 14+ install
-
-### 2. Install dependencies
+### Backend
 ```bash
 npm install
-```
-
-### 3. Start Postgres
-```bash
-docker compose up -d
-```
-This starts Postgres 16 on `localhost:5432` with user/password/db
-`delivery`/`delivery`/`delivery_platform` (matches `.env.example` exactly).
-
-If you'd rather use an existing Postgres install, just create a database and
-point `DATABASE_URL` at it.
-
-### 4. Configure environment
-```bash
-cp .env.example .env
-```
-The defaults work as-is against the docker-compose Postgres. Replace the two
-JWT secrets with real random strings before doing anything beyond local dev:
-```bash
-openssl rand -base64 48
-```
-
-### 5. Run migrations
-```bash
+docker compose up -d          # Postgres 16 on localhost:5432
+cp .env.example .env          # replace the two JWT secrets for anything beyond local dev
 npm run db:migrate:dev
+npm run db:seed               # demo accounts — see docs/setup.md
+npm run dev                   # http://localhost:4000
 ```
 
-### 6. Seed demo data
+### Frontend
 ```bash
-npm run db:seed
-```
-This creates 3 zones, 6 areas (mapped to real-looking pincodes), one active
-rate card per (B2B/B2C × intra/inter-zone) combination, one COD surcharge
-rule, an admin account, 3 delivery agents (one per zone), and 2 customers.
-Credentials are printed to the console at the end of the seed run — see
-[`docs/setup.md`](docs/setup.md) for the full list.
-
-### 7. Run the API
-```bash
-npm run dev
-```
-The API is now listening on `http://localhost:4000`. Confirm with:
-```bash
-curl http://localhost:4000/health
+cd frontend
+npm install
+npm run dev                   # http://localhost:5173, proxies /api to :4000
 ```
 
-## Documentation map
+Full setup, demo credentials, and a curl walkthrough:
+[`docs/setup.md`](docs/setup.md).
 
-| Document | Covers |
-|---|---|
-| [`docs/setup.md`](docs/setup.md) | Full local setup, demo accounts, troubleshooting |
-| [`docs/architecture.md`](docs/architecture.md) | Module layout, request lifecycle, design decisions, frontend plan |
-| [`docs/database-schema.md`](docs/database-schema.md) | Every table, why it exists, and how the audit/history guarantees work |
-| [`docs/api.md`](docs/api.md) | Every endpoint, request/response shape, auth requirements |
-| [`docs/pricing-engine.md`](docs/pricing-engine.md) | How charges are calculated, with worked examples |
-| [`docs/testing.md`](docs/testing.md) | How to run tests, what's covered, how to test manually |
+## Environment variables
 
-## Project layout
-```
-src/
-  app.ts                 # Express app assembly (middleware + route mounting)
-  server.ts               # Process entrypoint (listen, graceful shutdown)
-  config/env.ts            # Validated environment configuration
-  db/
-    schema/               # Drizzle table definitions (one file per domain area)
-    client.ts              # DB connection singleton
-    migrate.ts, seed.ts      # Migration runner / demo data
-    migrations/             # Generated SQL migrations (checked in)
-  middleware/              # auth, validation, error handling
-  common/errors/            # Typed AppError hierarchy
-  modules/
-    auth/                  # register, login, refresh, JWT, password hashing
-    zones/                  # pincode -> area -> zone resolution
-    pricing/                 # pricing ENGINE (pure) + pricing SERVICE (DB-aware)
-    orders/                  # order creation orchestration, status updates, listing
-    assignment/               # assignment ENGINE (pure, replaceable strategy) + SERVICE
-    tracking/                 # append-only tracking history + status state machine
-    reschedule/                # failed-delivery reschedule flow
-    notifications/              # notification abstraction (console provider by default)
-    agents/                   # agent-facing endpoints (availability, location, my orders)
-    admin/                    # zones/areas/rate-cards/cod-rules/users/agent monitoring
-docs/                       # see table above
-```
+See [`.env.example`](.env.example) for the backend's full list
+(`DATABASE_URL`, `JWT_ACCESS_SECRET`/`JWT_REFRESH_SECRET`, `PORT`,
+`NODE_ENV`, `CORS_ORIGIN`, `NOTIFICATION_PROVIDER`) — every var is
+validated at boot by `src/config/env.ts`, which fails fast with a clear
+error instead of running with a missing/weak secret. The frontend reads
+one optional build-time var, `VITE_API_BASE_URL` (defaults to the relative
+`/api/v1`, which assumes same-origin deployment).
 
-Every module follows the same shape: `*.schemas.ts` (Zod validation),
-`*.service.ts` (business logic, talks to the DB), `*.controller.ts` (thin
-HTTP glue), `*.routes.ts` (wires auth/validation middleware to controllers).
-The **pricing** and **assignment** engines are deliberately split into a pure
-`*.engine.ts` file with zero DB dependency, so the core business logic is
-trivially unit-testable and swappable — see
-[`docs/pricing-engine.md`](docs/pricing-engine.md) and
-[`docs/architecture.md`](docs/architecture.md#assignment-engine).
+## Database setup
 
-## Notifications
+Schema lives in `src/db/schema/` (plain Drizzle TypeScript, one file per
+domain area — identity, geography, orders, delivery, pricing, enums); the
+generated SQL migration is checked into `src/db/migrations/`. Run it with
+`npm run db:migrate:dev`, or regenerate after a schema change with
+`npm run db:generate`. Full table-by-table rationale (including how the
+audit/history guarantees are enforced at the schema level):
+[`docs/database-schema.md`](docs/database-schema.md).
 
-The notification abstraction (`src/modules/notifications/notifications.service.ts`)
-ships with a zero-dependency console provider so the whole platform runs
-without any external email/SMS account. Every notification is still
-persisted to the `notifications` table with a real `PENDING → SENT/FAILED`
-lifecycle — only the delivery mechanism is a stand-in. Swapping in real
-email/SMS means implementing one `NotificationProvider.send()` method; no
-call site elsewhere in the app changes.
+## API documentation
 
-## Running tests
+Every endpoint, request/response shape, and auth requirement is documented
+in [`docs/api.md`](docs/api.md).
+
+## Testing
+
 ```bash
 npm test
 ```
-See [`docs/testing.md`](docs/testing.md) for what's covered and how to
-exercise the full HTTP flows manually (curl examples included).
+25 unit tests across pricing, assignment, and the status machine — all
+pure-logic, no database required. See
+[`docs/testing.md`](docs/testing.md) for what's covered, the manual
+end-to-end verification performed during development (including bugs
+found and fixed), and curl examples for exercising the full HTTP flows
+yourself.
+
+## Deployment
+
+This project has not been deployed anywhere as part of this submission.
+[`docs/setup.md`](docs/setup.md) has step-by-step instructions for
+deploying the backend (any Node host + managed Postgres) and the frontend
+(as a static build) separately.
+
+## Project layout
+```
+src/                    # backend
+  app.ts, server.ts        # Express app assembly, process entrypoint
+  config/env.ts             # validated environment configuration
+  db/                      # schema, migrations, migrate/seed scripts
+  middleware/               # auth, validation, error handling
+  common/errors/             # typed AppError hierarchy
+  modules/                 # auth, zones, pricing, orders, assignment,
+                            # tracking, reschedule, notifications, agents, admin
+frontend/               # React + TypeScript + Vite SPA
+  src/pages/{customer,agent,admin}/  # role-scoped page trees
+  src/components/ui/               # shared design system
+  src/lib/apiClient.ts              # typed REST client
+  src/router/, src/guards/           # custom router, auth/role guards
+docs/                   # architecture, API, database, pricing, setup, testing
+```
+
+## Notifications
+
+`src/modules/notifications/notifications.service.ts` ships a
+zero-dependency console provider by default, so the whole platform runs
+without any external email/SMS account. Every notification is still
+persisted with a real `PENDING → SENT/FAILED` lifecycle — only the
+delivery mechanism is a stand-in. Swapping in real email/SMS means
+implementing one `NotificationProvider.send()` method.
 
 ## License
-Built as a placement/portfolio project. No license restrictions implied.
+
+Built as a portfolio/submission project. No license restrictions implied.

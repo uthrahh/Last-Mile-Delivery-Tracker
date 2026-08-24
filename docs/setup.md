@@ -121,19 +121,58 @@ See `docs/api.md` for the complete endpoint reference and `docs/testing.md`
 for the full lifecycle walkthrough (agent status updates → failure →
 reschedule).
 
+## 8. Run the frontend
+
+In a second terminal:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Vite serves the app on `http://localhost:5173` and proxies API calls to
+the backend on `http://localhost:4000` (`CORS_ORIGIN` in `.env` must match
+this origin, which it does by default). Log in with any of the demo
+accounts above.
+
 ## Production build
+
+**Backend:**
 ```bash
 npm run build      # compiles TypeScript to dist/
 npm run db:migrate # runs migrations against DATABASE_URL (compiled version)
 npm start           # runs dist/server.js
 ```
 
+**Frontend:**
+```bash
+cd frontend
+npm run build       # type-checks and builds static assets to frontend/dist/
+npm run preview      # optional local smoke test of the production build
+```
+`frontend/dist/` is a static bundle — serve it from any static host or
+CDN, pointed at the deployed backend's URL.
+
 ## Deploying (Render/Railway/similar)
+
+This project has not been deployed anywhere as part of this submission —
+these are setup instructions for doing so, not a record of a live
+deployment.
+
+**Backend:**
 1. Provision a managed Postgres instance; set `DATABASE_URL` accordingly.
 2. Set `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` to strong random values.
 3. Set `NODE_ENV=production` and `CORS_ORIGIN` to your actual frontend origin.
 4. Build command: `npm install && npm run build && npm run db:migrate`
 5. Start command: `npm start`
+
+**Frontend:**
+1. Set `VITE_API_BASE_URL` (a Vite build-time env var, separate from the
+   backend's `.env`) to your deployed backend's `/api/v1` URL — it defaults
+   to the relative path `/api/v1`, which only works if the frontend is
+   served from the same origin as the API.
+2. Build command: `cd frontend && npm install && npm run build`
+3. Serve `frontend/dist/` as a static site (Vercel, Netlify, Render static
+   site, S3 + CloudFront, etc.), or from the backend behind a reverse proxy.
 
 ## Troubleshooting
 
