@@ -1,0 +1,114 @@
+.mobile-nav-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-ink-700);
+  cursor: pointer;
+  margin-right: var(--space-1);
+}
+
+.mobile-nav-toggle:hover {
+  background: var(--color-surface-sunken);
+}
+
+.page-scaffold {
+  display: flex;
+  flex-direction: column;
+}
+
+.page-scaffold .breadcrumbs {
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+  width: 100%;
+  padding: var(--space-4) var(--space-6) 0;
+}
+
+@media (max-width: 768px) {
+  .page-scaffold .breadcrumbs {
+    padding: var(--space-3) var(--space-4) 0;
+  }
+}
+
+.mobile-nav-overlay {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .desktop-sidebar {
+    display: none;
+  }
+
+  .mobile-nav-toggle {
+    display: inline-flex;
+  }
+
+  .mobile-nav-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(18, 22, 28, 0.32);
+    z-index: var(--z-sidebar);
+  }
+
+  .mobile-nav-drawer {
+    display: flex;
+    flex-direction: column;
+    width: 260px;
+    max-width: 82vw;
+    height: 100%;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-md);
+    animation: mobile-nav-in var(--duration-base) var(--ease-standard);
+  }
+
+  .mobile-nav-drawer .sidebar {
+    width: 100%;
+    border-right: none;
+    height: auto;
+    flex: 1;
+    overflow-y: auto;
+  }
+
+  .mobile-nav-drawer .nav-item {
+    justify-content: flex-start;
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .mobile-nav-drawer__header {
+    height: var(--header-height);
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .mobile-nav-drawer__title {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    color: var(--color-ink-900);
+  }
+}
+
+@keyframes mobile-nav-in {
+  from {
+    transform: translateX(-12px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-nav-drawer {
+    animation: none;
+  }
+}

@@ -1,0 +1,142 @@
+.delivery-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: relative;
+}
+
+.delivery-timeline__item {
+  position: relative;
+  padding: 0 0 var(--space-6, 20px) var(--space-6, 24px);
+  display: flex;
+  gap: var(--space-3, 12px);
+}
+
+.delivery-timeline__item:last-child {
+  padding-bottom: 0;
+}
+
+.delivery-timeline__marker {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-border-strong);
+  border: 2px solid var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-border-strong);
+}
+
+.delivery-timeline__item::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 12px;
+  bottom: -4px;
+  width: 1.5px;
+  background: var(--color-border);
+}
+
+.delivery-timeline__item:last-child::before {
+  display: none;
+}
+
+.delivery-timeline__item--done .delivery-timeline__marker {
+  background: var(--color-success-600);
+  box-shadow: 0 0 0 1px var(--color-success-600);
+}
+
+.delivery-timeline__item--current .delivery-timeline__marker {
+  background: var(--color-primary-600);
+  box-shadow: 0 0 0 3px var(--color-primary-100);
+}
+
+.delivery-timeline__item--failed .delivery-timeline__marker {
+  background: var(--color-danger-600);
+  box-shadow: 0 0 0 1px var(--color-danger-600);
+}
+
+.delivery-timeline__item--cancelled .delivery-timeline__marker {
+  background: var(--color-ink-500);
+  box-shadow: 0 0 0 1px var(--color-ink-500);
+}
+
+.delivery-timeline__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.delivery-timeline__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+  flex-wrap: wrap;
+}
+
+.delivery-timeline__title {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-900);
+}
+
+.delivery-timeline__time {
+  font-size: var(--text-xs);
+  color: var(--color-ink-500);
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.delivery-timeline__description {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-700);
+}
+
+.delivery-timeline__meta {
+  margin: 4px 0 0;
+  font-size: var(--text-xs);
+  color: var(--color-ink-500);
+  font-family: var(--font-mono);
+}
+
+.delivery-timeline__empty {
+  color: var(--color-ink-500);
+  font-size: var(--text-sm);
+}
+
+/* Compact horizontal progress strip */
+.delivery-progress {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.delivery-progress__step {
+  height: 5px;
+  flex: 1;
+  border-radius: 3px;
+  background: var(--color-border);
+}
+
+.delivery-progress__step--done {
+  background: var(--color-success-600);
+}
+
+.delivery-progress__step--current {
+  background: var(--color-primary-600);
+}
+
+.delivery-progress--cancelled {
+  font-size: var(--text-xs);
+  color: var(--color-ink-500);
+}
+
+.delivery-progress__flag {
+  font-size: var(--text-xs);
+  color: var(--color-danger-600);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}

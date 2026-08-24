@@ -1,0 +1,109 @@
+/*
+  Design tokens — Delivery Platform
+  Direction: enterprise operations console (dispatch / tracking / logistics).
+  Restrained, information-dense, high-contrast. No gradients, no glass,
+  no neon, minimal shadow, minimal radius.
+*/
+
+:root {
+  /* ---- Color: neutrals (cool gray, not warm cream) ---- */
+  --color-bg: #F6F7F7;
+  --color-surface: #FFFFFF;
+  --color-surface-sunken: #EFF1F2;
+  --color-border: #DEE2E5;
+  --color-border-strong: #C3C9CE;
+
+  --color-ink-900: #12161C;
+  --color-ink-700: #3B4149;
+  --color-ink-500: #6B7280;
+  --color-ink-300: #A4AAB2;
+  --color-ink-inverse: #FFFFFF;
+
+  /* ---- Color: primary (harbor blue — dispatch / operational accent) ---- */
+  --color-primary-700: #133A5C;
+  --color-primary-600: #1B4E7D;
+  --color-primary-500: #2A6699;
+  --color-primary-100: #E3ECF3;
+
+  /* ---- Color: status semantics ---- */
+  --color-success-600: #197A45;
+  --color-success-100: #E2F3E7;
+  --color-warning-600: #9C6511;
+  --color-warning-100: #FBF0D9;
+  --color-danger-600: #B0261E;
+  --color-danger-100: #FBE7E5;
+  --color-info-600: #3D5A75;
+  --color-info-100: #E7EDF2;
+  --color-neutral-600: #52585F;
+  --color-neutral-100: #ECEDEE;
+
+  /* ---- Typography ---- */
+  --font-ui: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --text-xs: 0.75rem;    /* 12px — captions, meta */
+  --text-sm: 0.8125rem;  /* 13px — table cells, labels */
+  --text-base: 0.875rem; /* 14px — body default (dense UI) */
+  --text-md: 1rem;       /* 16px — emphasized body */
+  --text-lg: 1.125rem;   /* 18px — section headings */
+  --text-xl: 1.375rem;   /* 22px — page titles */
+  --text-2xl: 1.75rem;   /* 28px — dashboard hero numbers */
+
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* ---- Spacing (4px base) ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* ---- Radius (restrained — sharp, functional, not bubbly) ---- */
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 8px;
+
+  /* ---- Shadow (minimal; reserved for overlays only) ---- */
+  --shadow-sm: 0 1px 2px rgba(18, 22, 28, 0.06);
+  --shadow-md: 0 4px 16px rgba(18, 22, 28, 0.12);
+  --shadow-focus: 0 0 0 3px var(--color-primary-100);
+
+  /* ---- Motion (fast, functional — never decorative) ---- */
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- Layout ---- */
+  --page-max-width: 1280px;
+  --sidebar-width: 232px;
+  --header-height: 56px;
+  --z-header: 100;
+  --z-sidebar: 90;
+  --z-dropdown: 200;
+  --z-dialog: 300;
+}
+
+/* Breakpoints (reference — used directly in component CSS via media queries)
+   --bp-sm: 640px
+   --bp-md: 768px
+   --bp-lg: 1024px
+   --bp-xl: 1280px
+*/
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+  }
+}

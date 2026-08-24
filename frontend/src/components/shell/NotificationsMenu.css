@@ -1,0 +1,59 @@
+.notif {
+  position: relative;
+  display: inline-flex;
+}
+
+.notif__trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-ink-700);
+  cursor: pointer;
+}
+
+.notif__trigger:hover {
+  background: var(--color-surface-sunken);
+}
+
+.notif__panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-1));
+  width: 280px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  z-index: var(--z-dropdown);
+  overflow: hidden;
+}
+
+.notif__header {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-900);
+}
+
+.notif__empty {
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+
+.notif__empty p {
+  font-size: var(--text-sm);
+  color: var(--color-ink-700);
+  margin: 0;
+}
+
+.notif__empty-hint {
+  margin-top: var(--space-1) !important;
+  color: var(--color-ink-500) !important;
+  font-size: var(--text-xs) !important;
+}
